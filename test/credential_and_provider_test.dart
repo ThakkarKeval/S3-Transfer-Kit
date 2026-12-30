@@ -382,4 +382,49 @@ void main() {
       expect(req.headers['authorization'], contains('/auto/s3/aws4_request'));
     });
   });
+
+  group('SigV4 path encoding', () {
+    const signer = SigV4Signer(region: 'us-east-1');
+    const credentials = S3Credentials(
+      accessKeyId: 'AKIAIOSFODNN7EXAMPLE',
+      secretAccessKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+    );
+    final time = DateTime.utc(2013, 5, 24);
+
+    test('matches the AWS PUT Object example with an encoded key', () {
+      final headers = signer.sign(
+        method: 'PUT',
+        url: Uri.parse(
+          'https://examplebucket.s3.amazonaws.com/test\$file.text',
+        ),
+        credentials: credentials,
+        timestamp: time,
+        headers: {
+          'date': 'Fri, 24 May 2013 00:00:00 GMT',
+          'x-amz-storage-class': 'REDUCED_REDUNDANCY',
+        },
+        payloadHash:
+            '44ce7dd67c959e0d3524ffac1771dfbba87d2b6b4b4e99e42034a8b803f8b072',
+      );
+
+      expect(
+        headers['authorization'],
+        endsWith(
+          'Signature=98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd',
+        ),
+      );
+    });
+
+    test('encodes special characters in object keys exactly once', () {
+      final url = S3ProviderProfile.awsS3().buildObjectUrl(
+        bucket: 'b',
+        key: 'dir/my file (1)+100%.txt',
+      );
+
+      expect(
+        SigV4Signer.normalizeUrl(url).path,
+        '/dir/my%20file%20%281%29%2B100%25.txt',
+      );
+    });
+  });
 }

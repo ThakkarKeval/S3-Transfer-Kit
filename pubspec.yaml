@@ -1,6 +1,6 @@
 name: s3_transfer_kit
 description: "A production-grade Flutter plugin for Amazon S3 and compatible storage. Supports bounded streaming, multipart uploads, native background transfers, and SigV4."
-version: 0.1.1
+version: 0.1.2
 homepage: https://github.com/ThakkarKeval/S3-Transfer-Kit
 repository: https://github.com/ThakkarKeval/S3-Transfer-Kit
 issue_tracker: https://github.com/ThakkarKeval/S3-Transfer-Kit/issues

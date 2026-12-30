@@ -46,6 +46,26 @@ void main() {
     }
   });
 
+  test('concurrent saves of one record apply in call order', () async {
+    final store = FileTransferStore(tempDir);
+    final now = DateTime.now();
+    final record = PersistentTransferRecord(
+      id: 'shared',
+      type: TransferType.multipartUpload,
+      status: TransferStatus.inProgress,
+      filePath: '/tmp/test.dat',
+      fileLength: 0,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    await Future.wait([
+      for (var i = 1; i <= 20; i++) store.save(record.copyWith(fileLength: i)),
+    ]);
+
+    expect((await store.get('shared'))?.fileLength, 20);
+  });
+
   group('PersistentTransferRecord', () {
     test('serializes to and from JSON correctly', () {
       final now = DateTime.now();

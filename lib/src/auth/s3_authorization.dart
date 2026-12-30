@@ -190,7 +190,10 @@ class _StaticSigV4Authorization implements S3Authorization {
       headers: headersToSign,
     );
 
-    return AuthorizedHttpRequest(url: endpoint, headers: signedHeaders);
+    return AuthorizedHttpRequest(
+      url: SigV4Signer.normalizeUrl(endpoint),
+      headers: signedHeaders,
+    );
   }
 }
 
@@ -265,6 +268,9 @@ class _DynamicCredentialsAuthorization implements S3Authorization {
       headers: headersToSign,
     );
 
-    return AuthorizedHttpRequest(url: endpoint, headers: signedHeaders);
+    return AuthorizedHttpRequest(
+      url: SigV4Signer.normalizeUrl(endpoint),
+      headers: signedHeaders,
+    );
   }
 }

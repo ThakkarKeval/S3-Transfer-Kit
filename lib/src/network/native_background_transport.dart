@@ -49,7 +49,10 @@ class NativeBackgroundTransport
 
   final S3TransferKitHostApi _hostApi;
   final TransferTransport? _fallbackTransport;
-  final Map<String, _ActiveTransferEntry> _activeTransfers = {};
+  // The platform channel has a single callback handler (the newest instance),
+  // so every instance shares one table of transfers.
+  static final Map<String, _ActiveTransferEntry> _activeTransfers = {};
+  static int _taskCounter = 0;
 
   bool? _isSupportedCache;
 
@@ -103,7 +106,8 @@ class NativeBackgroundTransport
       customHeaders: request.customHeaders,
     );
 
-    final taskId = 'bg_up_${DateTime.now().microsecondsSinceEpoch}';
+    final taskId =
+        'bg_up_${DateTime.now().microsecondsSinceEpoch}_${++_taskCounter}';
     final completer = Completer<S3UploadResult>();
 
     final entry = _ActiveTransferEntry(
@@ -191,7 +195,8 @@ class NativeBackgroundTransport
       customHeaders: request.customHeaders,
     );
 
-    final taskId = 'bg_down_${DateTime.now().microsecondsSinceEpoch}';
+    final taskId =
+        'bg_down_${DateTime.now().microsecondsSinceEpoch}_${++_taskCounter}';
     final completer = Completer<S3DownloadResult>();
 
     final entry = _ActiveTransferEntry(

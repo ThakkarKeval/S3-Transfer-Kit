@@ -40,4 +40,14 @@ void main() {
   test('isBackgroundTransferSupported', () async {
     expect(await platform.isBackgroundTransferSupported(), isTrue);
   });
+
+  test('reports no support when the platform has no host API', () async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMessageHandler(channelName, null);
+    messenger.setMockMessageHandler(bgChannelName, null);
+
+    expect(await platform.isBackgroundTransferSupported(), isFalse);
+    expect(await platform.getPlatformVersion(), isNull);
+  });
 }

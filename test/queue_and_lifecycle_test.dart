@@ -485,4 +485,42 @@ void main() {
       await kit.dispose();
     });
   });
+
+  group('TransferQueue teardown', () {
+    test('dispose cancels queued and running tasks', () async {
+      final queue = TransferQueue(
+        configuration: const TransferQueueConfiguration(
+          maxConcurrentTransfers: 1,
+        ),
+      );
+      final runningToken = CancellationToken();
+      final running = queue.enqueue<void>(
+        id: 'running',
+        cancellationToken: runningToken,
+        runner: (_, _) => runningToken.whenCancelled,
+      );
+      final queued = queue.enqueue<void>(id: 'queued', runner: (_, _) async {});
+      final queuedOutcome = expectLater(
+        queued.result,
+        throwsA(isA<TransferException>()),
+      );
+
+      await queue.dispose();
+
+      await queuedOutcome;
+      await running.result;
+      expect(runningToken.isCancelled, isTrue);
+    });
+
+    test('forgets finished tasks', () async {
+      final queue = TransferQueue();
+      final task = queue.enqueue<void>(id: 'done', runner: (_, _) async {});
+
+      await task.result;
+      await Future<void>.delayed(Duration.zero);
+
+      expect(queue.getTask('done'), isNull);
+      await queue.dispose();
+    });
+  });
 }

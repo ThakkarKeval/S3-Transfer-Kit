@@ -1,8 +1,8 @@
 # Project Progress — s3_transfer_kit
 
 ## Current Status
-- **Current Phase:** Maintenance Release 0.1.1 — Completed 🎉
-- **Next Phase:** None — All pub.dev findings addressed, tests passing, 150/150 pana score verified.
+- **Current Phase:** Maintenance Release 0.1.2 — Prepared, not yet published
+- **Next Phase:** Real background transfers (WorkManager, background `URLSession`, reattach after restart).
 
 ---
 
@@ -21,6 +21,15 @@
 | **Phase 8** | Credential Renewal & S3 Providers | Completed | 2026-11-17 |
 | **Phase 9** | Performance & Reliability Validation | Completed | 2026-11-17 |
 | **Phase 10** | Release Readiness | Completed | 2026-11-17 |
+
+---
+
+## Maintenance Release 0.1.2 Verification
+- [x] Fixed Android, iOS and macOS compile errors, plus the transfer, signing, persistence, multipart and queue bugs listed in `CHANGELOG.md`.
+- [x] 103 plugin tests passing.
+- [x] Example app debug builds succeed for Android, iOS simulator and macOS.
+- [ ] Native transfers exercised on a device.
+- [ ] Windows and Linux builds.
 
 ---
 

@@ -22,7 +22,7 @@ public class S3TransferKitPlugin: NSObject, FlutterPlugin, S3TransferKitHostApi,
     return true
   }
 
-  public func startBackgroundUpload(request: NativeUploadRequest) throws {
+  func startBackgroundUpload(request: NativeUploadRequest) throws {
     guard let url = URL(string: request.url) else {
       notifyState(taskId: request.taskId, status: "failed", error: "Invalid URL")
       return
@@ -45,9 +45,11 @@ public class S3TransferKitPlugin: NSObject, FlutterPlugin, S3TransferKitHostApi,
 
     notifyState(taskId: request.taskId, status: "inProgress")
     uploadTask.resume()
+    // Releases the session, and its hold on the delegate, once the task ends.
+    session.finishTasksAndInvalidate()
   }
 
-  public func startBackgroundDownload(request: NativeDownloadRequest) throws {
+  func startBackgroundDownload(request: NativeDownloadRequest) throws {
     guard let url = URL(string: request.url) else {
       notifyState(taskId: request.taskId, status: "failed", error: "Invalid URL")
       return
@@ -114,6 +116,8 @@ public class S3TransferKitPlugin: NSObject, FlutterPlugin, S3TransferKitHostApi,
 
     notifyState(taskId: request.taskId, status: "inProgress")
     downloadTask.resume()
+    // Releases the session, and its hold on the delegate, once the task ends.
+    session.finishTasksAndInvalidate()
   }
 
   public func cancelBackgroundTransfer(taskId: String) throws {

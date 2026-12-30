@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:meta/meta.dart';
+
 import '../exceptions/transfer_error_code.dart';
 import '../exceptions/transfer_exception.dart';
 import '../models/transfer_progress.dart';
@@ -30,6 +32,13 @@ class MultipartUploadCoordinator {
   /// Optional persistence store for tracking multipart upload recovery state.
   final TransferStore? store;
 
+  /// Returns [requested], raised if needed to stay within S3's 10,000-part limit.
+  @visibleForTesting
+  static int partSizeFor(int fileLength, int requested) =>
+      max(requested, (fileLength + _maxParts - 1) ~/ _maxParts);
+
+  static const int _maxParts = 10000;
+
   /// Executes or resumes a multipart upload for the given [request].
   Future<S3UploadResult> upload(
     S3MultipartUploadRequest request, {
@@ -56,7 +65,8 @@ class MultipartUploadCoordinator {
       );
     }
 
-    final effectivePartSize = resumeRecord?.partSize ?? request.partSize;
+    final effectivePartSize =
+        resumeRecord?.partSize ?? partSizeFor(fileLength, request.partSize);
     final parts = _calculateParts(fileLength, effectivePartSize);
 
     if (token != null && token.isCancelled) {
@@ -166,6 +176,7 @@ class MultipartUploadCoordinator {
         .toList();
 
     int nextPartIndex = 0;
+    var hasFailed = false;
     final workerCount = min(
       request.maxConcurrentParts,
       max(1, pendingParts.length),
@@ -174,7 +185,9 @@ class MultipartUploadCoordinator {
     try {
       if (pendingParts.isNotEmpty) {
         Future<void> runWorker() async {
-          while (true) {
+          // In-flight parts finish (and are recorded for resume), but no new
+          // part starts once any worker has failed.
+          while (!hasFailed) {
             if (token != null && token.isCancelled) {
               throw TransferException.cancelled(reason: token.reason);
             }
@@ -220,7 +233,16 @@ class MultipartUploadCoordinator {
           }
         }
 
-        await Future.wait(List.generate(workerCount, (_) => runWorker()));
+        Future<void> guardedWorker() async {
+          try {
+            await runWorker();
+          } catch (_) {
+            hasFailed = true;
+            rethrow;
+          }
+        }
+
+        await Future.wait(List.generate(workerCount, (_) => guardedWorker()));
       }
 
       if (token != null && token.isCancelled) {
@@ -358,7 +380,13 @@ class MultipartUploadCoordinator {
           rethrow;
         }
 
-        final isRetryable = RetryClassifier.isRetryable(error);
+        // A rejected part URL has usually expired, and every attempt asks the
+        // provider for a new one.
+        final isRejectedUrl =
+            error is TransferException &&
+            error.code == TransferErrorCode.authenticationExpired &&
+            error.httpStatusCode != null;
+        final isRetryable = isRejectedUrl || RetryClassifier.isRetryable(error);
         if (!isRetryable || attempt >= maxAttempts) {
           rethrow;
         }
@@ -405,18 +433,17 @@ class MultipartUploadCoordinator {
       );
 
       int partTransferred = 0;
-      final partStream = file.openRead(part.startByte, part.endByte);
 
-      await for (final chunk in partStream) {
-        if (token != null && token.isCancelled) {
-          clientRequest.abort();
-          throw TransferException.cancelled(reason: token.reason);
-        }
-
-        clientRequest.add(chunk);
-        partTransferred += chunk.length;
-        onBytesTransferred(partTransferred);
-      }
+      await clientRequest.addStream(
+        file.openRead(part.startByte, part.endByte).map((chunk) {
+          if (token != null && token.isCancelled) {
+            throw TransferException.cancelled(reason: token.reason);
+          }
+          partTransferred += chunk.length;
+          onBytesTransferred(partTransferred);
+          return chunk;
+        }),
+      );
 
       final response = await clientRequest.close();
       final statusCode = response.statusCode;

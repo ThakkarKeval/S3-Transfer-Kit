@@ -77,25 +77,26 @@ class HttpStreamingTransport implements TransferTransport {
       }
 
       int bytesTransferred = 0;
-      final fileStream = file.openRead();
 
-      await for (final chunk in fileStream) {
-        if (token != null && token.isCancelled) {
-          clientRequest.abort();
-          onStatusChanged(TransferStatus.cancelled);
-          throw TransferException.cancelled(reason: token.reason);
-        }
+      // addStream pauses the file read while the socket is busy, which keeps
+      // memory bounded and makes progress follow the network.
+      await clientRequest.addStream(
+        file.openRead().map((chunk) {
+          if (token != null && token.isCancelled) {
+            onStatusChanged(TransferStatus.cancelled);
+            throw TransferException.cancelled(reason: token.reason);
+          }
 
-        clientRequest.add(chunk);
-        bytesTransferred += chunk.length;
-
-        onProgress(
-          TransferProgress(
-            bytesTransferred: bytesTransferred,
-            totalBytes: fileLength,
-          ),
-        );
-      }
+          bytesTransferred += chunk.length;
+          onProgress(
+            TransferProgress(
+              bytesTransferred: bytesTransferred,
+              totalBytes: fileLength,
+            ),
+          );
+          return chunk;
+        }),
+      );
 
       final response = await clientRequest.close();
       final statusCode = response.statusCode;
@@ -296,28 +297,25 @@ class HttpStreamingTransport implements TransferTransport {
         fileSink = sink;
         int bytesTransferred = 0;
 
-        await for (final chunk in response) {
-          if (token != null && token.isCancelled) {
-            clientRequest.abort();
-            await sink.close();
-            fileSink = null;
-            if (await tempFile.exists()) {
-              await tempFile.delete();
+        // addStream pauses the response while the disk is busy. The temp file
+        // is removed by the finally block if anything below throws.
+        await sink.addStream(
+          response.map((chunk) {
+            if (token != null && token.isCancelled) {
+              onStatusChanged(TransferStatus.cancelled);
+              throw TransferException.cancelled(reason: token.reason);
             }
-            onStatusChanged(TransferStatus.cancelled);
-            throw TransferException.cancelled(reason: token.reason);
-          }
 
-          sink.add(chunk);
-          bytesTransferred += chunk.length;
-
-          onProgress(
-            TransferProgress(
-              bytesTransferred: bytesTransferred,
-              totalBytes: totalBytes > 0 ? totalBytes : bytesTransferred,
-            ),
-          );
-        }
+            bytesTransferred += chunk.length;
+            onProgress(
+              TransferProgress(
+                bytesTransferred: bytesTransferred,
+                totalBytes: totalBytes > 0 ? totalBytes : bytesTransferred,
+              ),
+            );
+            return chunk;
+          }),
+        );
 
         await sink.flush();
         await sink.close();

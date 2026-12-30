@@ -14,6 +14,19 @@ class FileTransferStore implements TransferStore {
   /// Root directory for persisting transfer records.
   final Directory directory;
 
+  final Map<String, Future<void>> _pendingWrites = {};
+
+  // Runs writes for one record in call order; they share a temporary file.
+  Future<void> _serialize(String id, Future<void> Function() write) {
+    final previous = _pendingWrites[id] ?? Future<void>.value();
+    final next = previous.then((_) => write(), onError: (_) => write());
+    _pendingWrites[id] = next;
+    next.whenComplete(() {
+      if (identical(_pendingWrites[id], next)) _pendingWrites.remove(id);
+    }).ignore();
+    return next;
+  }
+
   Future<void> _ensureDirectoryExists() async {
     if (!await directory.exists()) {
       await directory.create(recursive: true);
@@ -26,7 +39,10 @@ class FileTransferStore implements TransferStore {
       File('${directory.path}${Platform.pathSeparator}$id.json.tmp');
 
   @override
-  Future<void> save(PersistentTransferRecord record) async {
+  Future<void> save(PersistentTransferRecord record) =>
+      _serialize(record.id, () => _write(record));
+
+  Future<void> _write(PersistentTransferRecord record) async {
     await _ensureDirectoryExists();
 
     final targetFile = _recordFile(record.id);
@@ -35,9 +51,7 @@ class FileTransferStore implements TransferStore {
     final jsonString = jsonEncode(record.toJson());
     await tempFile.writeAsString(jsonString, flush: true);
 
-    if (await targetFile.exists()) {
-      await targetFile.delete();
-    }
+    // rename replaces the target, so there is never a moment without a record.
     await tempFile.rename(targetFile.path);
   }
 
@@ -87,7 +101,9 @@ class FileTransferStore implements TransferStore {
   }
 
   @override
-  Future<void> delete(String id) async {
+  Future<void> delete(String id) => _serialize(id, () => _delete(id));
+
+  Future<void> _delete(String id) async {
     final target = _recordFile(id);
     if (await target.exists()) {
       await target.delete();

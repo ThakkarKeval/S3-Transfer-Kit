@@ -1,3 +1,20 @@
+## 0.1.2
+
+### Fixes
+- Android, iOS and macOS plugin code compiles again (Pigeon callbacks on Android, method visibility on Apple platforms).
+- Uploads, multipart parts and downloads now apply backpressure, so memory stays bounded on slow networks or disks.
+- SigV4 signing works for object keys containing spaces, non-ASCII or reserved characters.
+- `FileTransferStore` no longer fails on concurrent saves of the same record.
+- Android native downloads are staged in a temporary file and never leave a partial destination file.
+- Multipart: no new parts start after a failure, rejected part URLs are refreshed, and part size grows to stay within 10,000 parts.
+- `TransferQueue.dispose()` cancels outstanding tasks. Finished tasks are released, so `getTask` returns `null` for them.
+- Multiple `S3TransferKit` instances no longer lose each other's native callbacks.
+- Windows and Linux report no background support instead of throwing.
+- iOS and macOS invalidate each `URLSession` once its transfer finishes.
+
+### Documentation
+- Described the limits of native background transfers and added platform setup steps.
+
 ## 0.1.1
 
 Maintenance release addressing platform compatibility, documentation accuracy, and web resilience:

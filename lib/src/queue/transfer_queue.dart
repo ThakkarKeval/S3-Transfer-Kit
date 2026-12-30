@@ -229,7 +229,7 @@ class TransferQueue {
     _emitSnapshot();
   }
 
-  /// Looks up a registered task by [id].
+  /// Looks up a queued or running task by [id].
   S3TransferTask<dynamic>? getTask(String id) => _allTasks[id];
 
   void _drain() {
@@ -310,6 +310,7 @@ class TransferQueue {
         })
         .whenComplete(() {
           _runningItems.remove(item.id);
+          _allTasks.remove(item.id);
           _closeControllers(item);
           _emitSnapshot();
           _drain();
@@ -318,6 +319,7 @@ class TransferQueue {
 
   void _handleQueuedItemCancelled(_QueueItem<dynamic> item, String? reason) {
     _queuedItems.remove(item);
+    _allTasks.remove(item.id);
     item.task.updateStatus(TransferStatus.cancelled);
     if (!item.statusController.isClosed) {
       item.statusController.add(TransferStatus.cancelled);
@@ -348,8 +350,20 @@ class TransferQueue {
 
   /// Disposes the queue and cleans up internal streams.
   Future<void> dispose() async {
+    if (_isDisposed) return;
     _isDisposed = true;
-    _queuedItems.clear();
+    const reason = 'Transfer queue disposed';
+
+    // Callers that never awaited a result must not see an unhandled error.
+    for (final item in List.of(_queuedItems)) {
+      item.resultCompleter.future.ignore();
+      _handleQueuedItemCancelled(item, reason);
+    }
+    for (final item in List.of(_runningItems.values)) {
+      item.resultCompleter.future.ignore();
+      item.cancellationToken?.cancel(reason);
+    }
+
     _runningItems.clear();
     _allTasks.clear();
     _snapshotController.close();

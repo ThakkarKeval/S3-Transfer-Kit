@@ -43,6 +43,8 @@ class S3MultipartUploadRequest {
   final S3MultipartProvider provider;
 
   /// Byte size of each individual part slice. Must be >= 5 MB.
+  ///
+  /// Raised automatically for files that would exceed 10,000 parts.
   final int partSize;
 
   /// Number of parts uploaded in parallel. Defaults to 4.

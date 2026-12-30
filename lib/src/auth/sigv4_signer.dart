@@ -55,9 +55,7 @@ class SigV4Signer {
     final signedHeaders = sortedHeaderKeys.join(';');
 
     // 2. Canonical URI
-    final canonicalUri = url.path.isEmpty
-        ? '/'
-        : Uri.encodeFull(url.path).replaceAll('+', '%20');
+    final canonicalUri = _canonicalPath(url);
 
     // 3. Canonical Query String
     final canonicalQuery = _buildCanonicalQuery(url.queryParametersAll);
@@ -107,6 +105,22 @@ class SigV4Signer {
     return resultHeaders;
   }
 
+  /// Returns [url] with its path percent-encoded exactly as it is signed.
+  ///
+  /// Send the request to this URL so that the server sees the signed path.
+  static Uri normalizeUrl(Uri url) => url.replace(path: _canonicalPath(url));
+
+  // Encodes each decoded segment once, so existing escapes aren't re-encoded.
+  static String _canonicalPath(Uri url) =>
+      '/${url.pathSegments.map(_uriEncode).join('/')}';
+
+  // SigV4 only leaves RFC 3986 unreserved characters unencoded.
+  static String _uriEncode(String value) => Uri.encodeComponent(value)
+      .replaceAllMapped(
+        RegExp(r"[!'()*]"),
+        (m) => '%${m[0]!.codeUnitAt(0).toRadixString(16).toUpperCase()}',
+      );
+
   List<int> _deriveSigningKey(
     String secretKey,
     String dateStamp,
@@ -128,13 +142,13 @@ class SigV4Signer {
 
     for (final key in sortedKeys) {
       final values = queryParametersAll[key] ?? const [];
-      final encodedKey = Uri.encodeComponent(key);
+      final encodedKey = _uriEncode(key);
       if (values.isEmpty) {
         queryPairs.add('$encodedKey=');
       } else {
         final sortedValues = List<String>.from(values)..sort();
         for (final val in sortedValues) {
-          queryPairs.add('$encodedKey=${Uri.encodeComponent(val)}');
+          queryPairs.add('$encodedKey=${_uriEncode(val)}');
         }
       }
     }

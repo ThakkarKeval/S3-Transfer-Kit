@@ -97,15 +97,21 @@ class S3ProviderProfile {
   Uri buildObjectUrl({required String bucket, required String key}) {
     final cleanKey = key.startsWith('/') ? key.substring(1) : key;
 
+    // pathSegments escapes '%', '?' and '#' that are part of the key itself.
+    final keySegments = cleanKey.split('/');
     if (pathStyle) {
-      final basePath = endpoint.path.endsWith('/')
-          ? endpoint.path.substring(0, endpoint.path.length - 1)
-          : endpoint.path;
-      return endpoint.replace(path: '$basePath/$bucket/$cleanKey');
-    } else {
-      final host = '$bucket.${endpoint.host}';
-      return endpoint.replace(host: host, path: '/$cleanKey');
+      return endpoint.replace(
+        pathSegments: [
+          ...endpoint.pathSegments.where((s) => s.isNotEmpty),
+          bucket,
+          ...keySegments,
+        ],
+      );
     }
+    return endpoint.replace(
+      host: '$bucket.${endpoint.host}',
+      pathSegments: keySegments,
+    );
   }
 
   /// Creates a static AWS SigV4 authorization for an object URL.
